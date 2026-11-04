@@ -152,8 +152,6 @@ internal static partial class OrcaVeilTuner
         EnsureLoaded();
         if (root == null || !GodotObject.IsInstanceValid(root)) return 0;
 
-        EnsureWatchdog(root);
-
         var n = 0;
         foreach (var sprite in OrcaSceneSkin.FindSpineSprites(root))
         {
@@ -164,51 +162,42 @@ internal static partial class OrcaVeilTuner
     }
 
     /// <summary>
-    ///     看门狗：每隔 <see cref="WatchdogIntervalSeconds" /> 扫一次**整棵场景树**。
+    ///     ★ 进房间时刷一次透明度（**事件驱动**，取代原来的 0.5s 常驻轮询）。
     ///
-    ///     <para>★ 为什么需要（用户实测 2026-11-04「纱调到 0%，战斗与商店没生效」）：
-    ///     <see cref="OrcaSceneSkin.Apply" /> 的调用点只有 **商店 / 篝火 / 选人**，
-    ///     **战斗场景根本不经过它** ⇒ 战斗里的小人从来不在追踪表里；而面板调值只刷主界面那棵树
-    ///     ⇒ 0% 传不到战斗（商店虽 Apply 过，但只在那一次，之后不会跟着变）。
-    ///     看门狗挂在场景树根上，任何**后来才创建**的骨架都会被补上，不依赖各场景的钩子。</para>
+    ///     <para>为什么挂在"进房间"：引擎有 <c>AbstractModel.AfterRoomEntered(AbstractRoom)</c>
+    ///     （实据：<c>AbstractModel.cs:1153</c>，由 <c>Hook.AfterRoomEntered</c> 派发），
+    ///     战斗 / 商店 / 篝火 / 事件都是"进房间" ⇒ 每进一次刷一次即可，
+    ///     不必每 0.5 秒走一遍全树（用户 2026-11-04：「感觉很低效」）。</para>
+    ///
+    ///     <para>为什么要补偿几次：房间的骨架往往比 <c>AfterRoomEntered</c> 晚几帧才建好
+    ///     ⇒ 立刻刷一次 + 三次延迟补偿，然后**彻底停止**（不常驻）。</para>
     /// </summary>
-    private const float WatchdogIntervalSeconds = 0.5f;   // 0.5s：人眼几乎即时，且全树扫描开销可忽略
+    private static readonly double[] RoomEnterSweepDelays = { 0.0, 0.10, 0.30, 0.70 };
 
-    private static Node? _watchdog;
-
-    private static void EnsureWatchdog(Node anyNodeInTree)
+    internal static void ApplyOnRoomEntered()
     {
-        if (_watchdog != null && GodotObject.IsInstanceValid(_watchdog)) return;
-        var root = anyNodeInTree.GetTree()?.Root;
-        if (root == null) return;
-        try
+        EnsureLoaded();
+        if (Engine.GetMainLoop() is not SceneTree tree || tree.Root == null)
         {
-            var node = new VeilWatchdog(root) { Name = "OrcaVeilWatchdog" };
-            root.AddChild(node);            // 挂在根部：切场景不会被回收
-            _watchdog = node;
-            OrcaLog.Info($"[Orca] 黑纱透明度：看门狗已挂到场景根（每 {WatchdogIntervalSeconds:0.#}s 扫全树）", 2);
+            OrcaLog.Warn("[Orca] 黑纱透明度：进房间时拿不到场景根，本次跳过");
+            return;
         }
-        catch (Exception ex)
+
+        var root = tree.Root;
+        foreach (var delay in RoomEnterSweepDelays)
         {
-            OrcaLog.Warn($"[Orca] 黑纱透明度：看门狗挂载失败（本次只影响后续场景的实时性）：{ex.Message}", 2);
-        }
-    }
+            if (delay <= 0.0)
+            {
+                int now = ApplyToTree(root);
+                OrcaLog.Info($"[Orca] 黑纱透明度：进房间 → 立刻刷 {now} 个 SpineSprite（{Display}）", 2);
+                continue;
+            }
 
-    /// <summary>看门狗本体（极简：只做周期扫描，不持有任何游戏状态）。</summary>
-    private sealed partial class VeilWatchdog : Node
-    {
-        private readonly Node _root;
-        private double _acc;
-
-        public VeilWatchdog(Node root) => _root = root;
-
-        public override void _Process(double delta)
-        {
-            _acc += delta;
-            if (_acc < WatchdogIntervalSeconds) return;
-            _acc = 0;
-            if (!GodotObject.IsInstanceValid(_root)) return;
-            ApplyToTree(_root);
+            var timer = tree.CreateTimer(delay);
+            timer.Timeout += () =>
+            {
+                if (GodotObject.IsInstanceValid(root)) ApplyToTree(root);
+            };
         }
     }
 
@@ -216,7 +205,6 @@ internal static partial class OrcaVeilTuner
     internal static int TrackAndApply(Node spineSprite)
     {
         EnsureLoaded();
-        EnsureWatchdog(spineSprite);        // 有场景在套皮 ⇒ 顺手把看门狗挂上（覆盖战斗等后续场景）
         Track(spineSprite);
         return ApplyTo(spineSprite, "套皮后");
     }

@@ -30,6 +30,19 @@ namespace OrcaCharacter;
 /// </summary>
 public sealed class OrcaBloodline : RelicModel
 {
+    /// <summary>
+    ///     ★ 每进一个新房间（战斗 / 商店 / 篝火 / 事件）刷一次黑纱透明度。
+    ///
+    ///     <para>为什么挂在这里：遗物**必然在场**（起手就有），而"进房间"是权威事件
+    ///     （<c>AbstractModel.AfterRoomEntered</c>，引擎在 <c>Hook.AfterRoomEntered</c> 里派发）。
+    ///     ⇒ 取代原来"每 0.5 秒扫全树"的常驻轮询（用户 2026-11-04：「感觉很低效」）。</para>
+    /// </summary>
+    public override Task AfterRoomEntered(AbstractRoom room)
+    {
+        OrcaVeilTuner.ApplyOnRoomEntered();
+        return Task.CompletedTask;
+    }
+
     /// <summary>受伤转血上限的比例（50%）。</summary>
     private const decimal DamageToMaxHpRatio = 0.5m;
 
