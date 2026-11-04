@@ -195,7 +195,7 @@ internal static partial class OrcaVeilTuner
     ///     所以 <c>NodeAdded</c> 触发的那一刻槽位表还是空的 ⇒ 套不上；
     ///     而战斗场景**不经过 <see cref="OrcaSceneSkin.Apply" />** ⇒ 之后没有第二次机会。</para>
     /// </summary>
-    private static readonly double[] NodeAddedRetryDelays = { 0.10, 0.30, 0.70 };
+    private static readonly double[] NodeAddedRetryDelays = { 0.10, 0.30 };
 
     /// <summary>
     ///     立刻扫一次**整棵场景树**并套当前倍数（并追加两次短延迟补偿）。
@@ -205,7 +205,7 @@ internal static partial class OrcaVeilTuner
     ///     **复用已有节点 / 换骨架数据**（不产生 NodeAdded）⇒ 靠它覆盖不到。
     ///     每场战斗刷一次，代价是一次树遍历（几十个节点），与轮询无关。</para>
     /// </summary>
-    private static readonly double[] ApplyNowRetryDelays = { 0.20, 0.60 };
+    private static readonly double[] ApplyNowRetryDelays = { 0.10, 0.30 };
 
     internal static void ApplyNow(string why)
     {
@@ -216,18 +216,33 @@ internal static partial class OrcaVeilTuner
             return;
         }
 
-        var root = tree.Root;
-        int hits = ApplyToTree(root);
+        int hits = ApplyToTree(tree.Root);
         OrcaLog.Info($"[Orca] 黑纱透明度：{why} → 扫全树命中 {hits} 个槽位（{Display}）", 2);
 
-        foreach (var delay in ApplyNowRetryDelays)
+        // ★ 命中就**不再补刷**：用户实测 2026-11-04「模型重置了一下」——
+        //   旧写法无条件在 0.2/0.6s 再写一遍，若期间引擎重设过槽位色，就会再翻一次（可见的跳变）。
+        //   没命中才继续往下试，一旦命中立即停止。
+        if (hits == 0) RetryUntilHit(null, ApplyNowRetryDelays, 0, "战前补偿");
+    }
+
+    /// <summary>
+    ///     串行重试：每次尝试后若命中 &gt; 0 就**停**；全都没命中才走下一档。
+    ///     <paramref name="sprite" /> 为 null 时表示"扫整棵树"。
+    /// </summary>
+    private static void RetryUntilHit(Node? sprite, double[] delays, int index, string why)
+    {
+        if (index >= delays.Length) return;
+        if (Engine.GetMainLoop() is not SceneTree tree || tree.Root == null) return;
+
+        var timer = tree.CreateTimer(delays[index]);
+        timer.Timeout += () =>
         {
-            var timer = tree.CreateTimer(delay);
-            timer.Timeout += () =>
-            {
-                if (GodotObject.IsInstanceValid(root)) ApplyToTree(root);
-            };
-        }
+            if (sprite != null && !GodotObject.IsInstanceValid(sprite)) return;
+
+            int hits = sprite != null ? ApplyTo(sprite, why) : ApplyToTree(tree.Root);
+            if (hits > 0) return;                    // ★ 命中即停
+            RetryUntilHit(sprite, delays, index + 1, why);
+        };
     }
 
     /// <summary>节点进树回调：只认 Spine 骨架节点（类型名比对是唯一开销）。</summary>
@@ -241,15 +256,8 @@ internal static partial class OrcaVeilTuner
             int hits = TrackAndApply(node);
             OrcaLog.Info($"[Orca] 黑纱透明度：骨架进树 → 命中 {hits} 个槽位（{Display}）", 2);
 
-            if (Engine.GetMainLoop() is not SceneTree tree) return;
-            foreach (var delay in NodeAddedRetryDelays)
-            {
-                var timer = tree.CreateTimer(delay);
-                timer.Timeout += () =>
-                {
-                    if (GodotObject.IsInstanceValid(node)) ApplyTo(node, "NodeAdded 补偿");
-                };
-            }
+            // ★ 命中即停（同上：避免二次刷新造成可见的跳变）；没命中才补两次。
+            if (hits == 0) RetryUntilHit(node, NodeAddedRetryDelays, 0, "NodeAdded 补偿");
         }
         catch (Exception ex)
         {
