@@ -76,6 +76,9 @@ internal static class OrcaSkinPanel
     private static Label? _title;
     private static Control? _previewBox;
     private static Label?[] _partValues = System.Array.Empty<Label?>();
+
+    /// <summary>透明度那三行的容器（板甲时整行隐藏，见 <see cref="SyncPartRows" />）。</summary>
+    private static readonly System.Collections.Generic.List<Control> _partRows = new();
     private static Node? _previewSpine;
     private static string _previewSkinTag = string.Empty;
     private static bool _previewAnimStarted;
@@ -137,6 +140,7 @@ internal static class OrcaSkinPanel
                 partRow.AddChild(valueLabel);
                 partRow.AddChild(MakeVeilArrow(group, "▶", +1));
                 column.AddChild(partRow);
+                _partRows.Add(partRow);
             }
 
             // 拖动：挂在面板自己身上（箭头按钮会先吃掉自己的点击）
@@ -246,6 +250,19 @@ internal static class OrcaSkinPanel
     ///     那时本面板会滞后 ⇒ 一起同步。顺带承担"小人动画还没起来就再试一次"的补偿
     ///     （骨架异步加载，见 <see cref="ApplyPreviewSkin" /> 的说明）。</para>
     /// </summary>
+    /// <summary>
+    ///     透明度三行的显隐：**板甲 ⇒ 隐藏，婚纱 ⇒ 显示**（用户口径 2026-11-04）。
+    ///     <para>板甲那套骨架的件名不同，调了也没东西可调 ⇒ 直接不给入口，避免误解。
+    ///     数值本身仍保留在存档里，切回婚纱立刻按原值生效。</para>
+    /// </summary>
+    private static void SyncPartRows(bool wedding)
+    {
+        foreach (var row in _partRows)
+        {
+            if (row != null && GodotObject.IsInstanceValid(row)) row.Visible = wedding;
+        }
+    }
+
     internal static void SyncState()
     {
         _updating = true;
@@ -255,6 +272,9 @@ internal static class OrcaSkinPanel
             var wedding = OrcaSkin.IsWedding;
 
             if (_title != null) _title.Text = wedding ? "婚纱" : "板甲";
+
+            // ★ 用户口径 2026-11-04：「板甲的话，把透明度直接隐藏，婚纱才开着」
+            SyncPartRows(wedding);
 
             EnsurePreview();
             ApplyPreviewSkin();
