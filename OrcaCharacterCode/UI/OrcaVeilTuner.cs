@@ -188,6 +188,15 @@ internal static partial class OrcaVeilTuner
         OrcaLog.Info("[Orca] 黑纱透明度：已接入 SceneTree.NodeAdded（引擎自带信号，零轮询）", 2);
     }
 
+    /// <summary>
+    ///     新骨架的补偿时点（有界，不轮询）。
+    ///
+    ///     <para>★ 2026-11-04 实机：战斗中骨架是**先 AddChild、后 SetSkeletonDataRes**，
+    ///     所以 <c>NodeAdded</c> 触发的那一刻槽位表还是空的 ⇒ 套不上；
+    ///     而战斗场景**不经过 <see cref="OrcaSceneSkin.Apply" />** ⇒ 之后没有第二次机会。</para>
+    /// </summary>
+    private static readonly double[] NodeAddedRetryDelays = { 0.10, 0.30, 0.70 };
+
     /// <summary>节点进树回调：只认 Spine 骨架节点（类型名比对是唯一开销）。</summary>
     private static void OnSpineNodeAdded(Node node)
     {
@@ -195,7 +204,19 @@ internal static partial class OrcaVeilTuner
         {
             if (!GodotObject.IsInstanceValid(node)) return;
             if (node.GetClass() != MegaSprite.spineClassName) return;
-            TrackAndApply(node);
+
+            int hits = TrackAndApply(node);
+            OrcaLog.Info($"[Orca] 黑纱透明度：骨架进树 → 命中 {hits} 个槽位（{Display}）", 2);
+
+            if (Engine.GetMainLoop() is not SceneTree tree) return;
+            foreach (var delay in NodeAddedRetryDelays)
+            {
+                var timer = tree.CreateTimer(delay);
+                timer.Timeout += () =>
+                {
+                    if (GodotObject.IsInstanceValid(node)) ApplyTo(node, "NodeAdded 补偿");
+                };
+            }
         }
         catch (Exception ex)
         {

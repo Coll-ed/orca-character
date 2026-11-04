@@ -98,11 +98,15 @@ public sealed class OrcaThirstySword : OrcaCard
             return;
         }
 
-        const OrcaSwordBonus.OrcaSwordPick pick = OrcaSwordBonus.OrcaSwordPick.BloodBlade;
+        // ★★ 2026-11-04 实机修正：原来写死 <c>BloodBlade</c>（魔剑），但普通局携带的是**龙剑**
+        //    （魔剑要「古老牙齿」转换）⇒ Add 找不到目标、返回空 ⇒ 玩家看到"打了伤害却没加附加"。
+        //    改为 <see cref="OrcaSwordBonus.OrcaSwordPick.Both" />：**有什么剑就喂什么剑**
+        //    （只有龙剑 ⇒ 只喂龙剑；只有魔剑 ⇒ 只喂魔剑；两把都在 ⇒ 都加）。
+        const OrcaSwordBonus.OrcaSwordPick pick = OrcaSwordBonus.OrcaSwordPick.Both;
         var hits = OrcaSwordBonus.Add(Owner, gain, pick);
         if (hits.Count == 0)
         {
-            Log.Info($"[Orca] 渴血猩剑：算得附加 +{gain}，但**未携带魔剑** ⇒ 只造成伤害", 2);
+            Log.Info($"[Orca] 渴血猩剑：算得附加 +{gain}，但**未携带任何剑** ⇒ 只造成伤害", 2);
             return;
         }
 
