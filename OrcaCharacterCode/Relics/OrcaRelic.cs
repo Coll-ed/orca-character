@@ -30,6 +30,20 @@ namespace OrcaCharacter;
 /// </summary>
 public sealed class OrcaBloodline : RelicModel
 {
+    /// <summary>
+    ///     ★ 战斗开始**之前**刷一次黑纱透明度。
+    ///
+    ///     <para>时机的来由（用户实测 2026-11-04）：「人物模型在回合开始弹出前就加载好了，
+    ///     补丁却在弹出后才改纱布」⇒ 挂在第一回合（<c>AfterPlayerTurnStart</c>）太晚，会看到一次跳变。
+    ///     <c>AbstractModel.BeforeCombatStart()</c> 早于战斗界面亮相 ⇒ 这里是正确的时点。
+    ///     另配 0.2/0.6s 两次补偿（骨架可能比这个回调稍晚建好）。</para>
+    /// </summary>
+    public override Task BeforeCombatStart()
+    {
+        OrcaVeilTuner.ApplyNow("战斗开始(战前)");
+        return Task.CompletedTask;
+    }
+
     /// <summary>受伤转血上限的比例（50%）。</summary>
     private const decimal DamageToMaxHpRatio = 0.5m;
 
@@ -376,7 +390,6 @@ public sealed class OrcaBloodline : RelicModel
             if (!_spokeCombatStart)
             {
                 _spokeCombatStart = true;
-                OrcaVeilTuner.ApplyNow("战斗开始");     // ★ 兜底：NodeAdded 覆盖不到"复用节点"的战斗骨架
                 OrcaSpeech.ResetCombat();
                 OrcaSpeech.SayOne(Owner.Creature, VfxDuration.Standard,
                     "ORCA.banter.combatStart.1", "ORCA.banter.combatStart.2", "ORCA.banter.combatStart.3",

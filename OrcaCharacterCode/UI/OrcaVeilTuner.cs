@@ -300,8 +300,9 @@ internal static partial class OrcaVeilTuner
             if (!GodotObject.IsInstanceValid(spineSprite)) return 0;
 
             var mega = new MegaSprite(spineSprite);
+            if (mega.BoundObject == null) return 0;          // ★ 空引用防线：某些节点只是名字像，没有绑定对象
             var skeleton = mega.GetSkeleton();
-            if (skeleton == null) return 0;
+            if (skeleton == null || skeleton.BoundObject == null) return 0;
 
             var slotsVariant = skeleton.BoundObject.Call("get_slots");
             if (slotsVariant.VariantType != Variant.Type.Array) return 0;
@@ -309,6 +310,7 @@ internal static partial class OrcaVeilTuner
             var k = _multiplier;
             var hit = 0;
             var scanned = 0;
+            var orcaLike = false;                            // ★ 只有"像奥卡"的骨架才摊开 dump（敌人骨架会占掉一次性名额）
             var dump = new List<string>();
             foreach (var item in slotsVariant.AsGodotArray())
             {
@@ -317,6 +319,7 @@ internal static partial class OrcaVeilTuner
                 scanned++;
 
                 var slotName = SlotLabel(slot);
+                if (!orcaLike && LooksLikeOrca(slotName)) orcaLike = true;
 
                 var attachmentVariant = slot.Call("get_attachment");
                 var attachmentName = string.Empty;
@@ -343,12 +346,14 @@ internal static partial class OrcaVeilTuner
             {
                 OrcaLog.Info($"[Orca] 黑纱透明度 {Display} 已应用到 {hit} 个槽位（{why}）", 2);
             }
-            else if (!_dumpedSlots)
+            else if (!_dumpedSlots && orcaLike)
             {
-                // ★ 只在第一次"一个都没匹配上"时摊开真实「槽位=件名」：
-                //   否则"命中 0"永远说不清是件名不同、还是件根本没挂在该皮肤上（本次就卡在这里）。
+                // ★ 只在第一次"**奥卡骨架**一个都没匹配上"时摊开真实「槽位=件名」：
+                //   否则"命中 0"永远说不清是件名不同、还是件根本没挂在该皮肤上。
+                //   ⚠️ 必须限定 orcaLike：日志实据显示敌人的骨架（tendril_*/body/low_knob_*）
+                //   会先跑一遍，把一次性名额占掉 ⇒ 奥卡自己的清单反而永远看不到。
                 _dumpedSlots = true;
-                OrcaLog.Info($"[Orca] 黑纱透明度：扫了 {scanned} 个槽位，没有目标件。"
+                OrcaLog.Info($"[Orca] 黑纱透明度：奥卡骨架扫了 {scanned} 个槽位，没有目标件。"
                              + $"前 {dump.Count} 条「槽位=件名」：{string.Join(" | ", dump)}", 2);
             }
             return hit;
@@ -367,6 +372,16 @@ internal static partial class OrcaVeilTuner
             if (string.Equals(t, name, StringComparison.Ordinal)) return true;
         }
         return false;
+    }
+
+    /// <summary>判断这条骨架是否"像奥卡"（用于限制诊断输出，避免被敌人骨架占掉一次性名额）。</summary>
+    private static bool LooksLikeOrca(string slotName)
+    {
+        if (string.IsNullOrEmpty(slotName)) return false;
+        return slotName.Contains("Skirt", StringComparison.OrdinalIgnoreCase)
+            || slotName.Contains("Dress", StringComparison.OrdinalIgnoreCase)
+            || slotName.Contains("Hair", StringComparison.OrdinalIgnoreCase)
+            || slotName.Contains("Voile", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
