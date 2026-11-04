@@ -24,7 +24,7 @@ namespace OrcaCharacter;
 ///     <c>SpineAttachment.get_name()</c> / <c>SpineSlot.set_color(Color)</c> /
 ///     <c>SpineSprite.get_skeleton()</c>（最后一条也由引擎绑定 <c>MegaSprite.GetSkeleton</c> 印证）。</para>
 /// </summary>
-internal static class OrcaVeilTuner
+internal static partial class OrcaVeilTuner
 {
     /// <summary>
     ///     要调透明度的目标名。
@@ -152,6 +152,8 @@ internal static class OrcaVeilTuner
         EnsureLoaded();
         if (root == null || !GodotObject.IsInstanceValid(root)) return 0;
 
+        EnsureWatchdog(root);
+
         var n = 0;
         foreach (var sprite in OrcaSceneSkin.FindSpineSprites(root))
         {
@@ -161,10 +163,60 @@ internal static class OrcaVeilTuner
         return n;
     }
 
+    /// <summary>
+    ///     看门狗：每隔 <see cref="WatchdogIntervalSeconds" /> 扫一次**整棵场景树**。
+    ///
+    ///     <para>★ 为什么需要（用户实测 2026-11-04「纱调到 0%，战斗与商店没生效」）：
+    ///     <see cref="OrcaSceneSkin.Apply" /> 的调用点只有 **商店 / 篝火 / 选人**，
+    ///     **战斗场景根本不经过它** ⇒ 战斗里的小人从来不在追踪表里；而面板调值只刷主界面那棵树
+    ///     ⇒ 0% 传不到战斗（商店虽 Apply 过，但只在那一次，之后不会跟着变）。
+    ///     看门狗挂在场景树根上，任何**后来才创建**的骨架都会被补上，不依赖各场景的钩子。</para>
+    /// </summary>
+    private const float WatchdogIntervalSeconds = 0.5f;   // 0.5s：人眼几乎即时，且全树扫描开销可忽略
+
+    private static Node? _watchdog;
+
+    private static void EnsureWatchdog(Node anyNodeInTree)
+    {
+        if (_watchdog != null && GodotObject.IsInstanceValid(_watchdog)) return;
+        var root = anyNodeInTree.GetTree()?.Root;
+        if (root == null) return;
+        try
+        {
+            var node = new VeilWatchdog(root) { Name = "OrcaVeilWatchdog" };
+            root.AddChild(node);            // 挂在根部：切场景不会被回收
+            _watchdog = node;
+            OrcaLog.Info($"[Orca] 黑纱透明度：看门狗已挂到场景根（每 {WatchdogIntervalSeconds:0.#}s 扫全树）", 2);
+        }
+        catch (Exception ex)
+        {
+            OrcaLog.Warn($"[Orca] 黑纱透明度：看门狗挂载失败（本次只影响后续场景的实时性）：{ex.Message}", 2);
+        }
+    }
+
+    /// <summary>看门狗本体（极简：只做周期扫描，不持有任何游戏状态）。</summary>
+    private sealed partial class VeilWatchdog : Node
+    {
+        private readonly Node _root;
+        private double _acc;
+
+        public VeilWatchdog(Node root) => _root = root;
+
+        public override void _Process(double delta)
+        {
+            _acc += delta;
+            if (_acc < WatchdogIntervalSeconds) return;
+            _acc = 0;
+            if (!GodotObject.IsInstanceValid(_root)) return;
+            ApplyToTree(_root);
+        }
+    }
+
     /// <summary>记住这个 SpineSprite 并立刻套上当前倍数（套皮后调用）。</summary>
     internal static int TrackAndApply(Node spineSprite)
     {
         EnsureLoaded();
+        EnsureWatchdog(spineSprite);        // 有场景在套皮 ⇒ 顺手把看门狗挂上（覆盖战斗等后续场景）
         Track(spineSprite);
         return ApplyTo(spineSprite, "套皮后");
     }

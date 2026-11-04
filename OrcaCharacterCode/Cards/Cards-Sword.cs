@@ -295,28 +295,36 @@ public sealed class OrcaFrenzySlash : OrcaCard
             }
         }
 
-        // ② 不论何处，把【嗜血龙剑】召唤到手里（照 SummonForth 的写法）
-        // ★ 2026-10-05 扩到**两种剑**：权威卡牌说明1.txt「狂热斩击」写的是
-        //   "对敌方全体打出卡组中狂躁的【嗜血魔剑】"，而**魔剑是龙剑的先古升级版**
-        //   （用户口径 2026-10-05；映射见 OrcaAncientToothPatch：
-        //    OrcaBloodSword → OrcaBloodBlade，原版遗物「古老牙齿」触发）。
-        //   原先只找 <c>OrcaBloodSword</c> ⇒ 玩家用古老牙齿升成魔剑后**一个字都找不到，
-        //   本牌直接打空**。现在按"打出你携带的那把剑"取（未升级时是龙剑、升级后是魔剑）。
-        var swords = FindSwords()
-            .Where(c => c.Pile == null || c.Pile.Type != PileType.Hand)
-            .ToList();
+        // ② 拿**所有**剑：已在手牌的那把不需要召唤（★ 用户实测 2026-11-04：
+        //    「龙剑与狂热斩击同时在手牌时，打出狂热斩击后什么都发生不了」——
+        //    根因就是旧代码把"已在手牌"的剑过滤掉 ⇒ swords 为空 ⇒ 本牌直接 return）。
+        var swords = FindSwords();
         if (swords.Count == 0)
         {
-            Log.Warn("[Orca] 狂热斩击：牌堆里没有可召唤的【嗜血龙剑】/【嗜血魔剑】", 2);
+            Log.Warn("[Orca] 狂热斩击：牌堆里没有【嗜血龙剑】/【嗜血魔剑】", 2);
             return;
         }
-        await CardPileCmd.Add(swords, PileType.Hand);
-        Log.Info($"[Orca] 狂热斩击：把 {swords.Count} 张剑（{string.Join("、", swords.Select(s => s.Id.Entry))}）召唤到手牌", 2);
 
-        // ③ 以**狂躁方式**直接打出（AutoPlay ⇒ IsAutoPlay = true ⇒ 两张剑各自的 OnFrenzyPlay 走全体伤害）
+        var toSummon = swords.Where(c => c.Pile == null || c.Pile.Type != PileType.Hand).ToList();
+        if (toSummon.Count > 0)
+        {
+            await CardPileCmd.Add(toSummon, PileType.Hand);
+            Log.Info($"[Orca] 狂热斩击：召唤 {toSummon.Count} 张剑到手牌"
+                   + $"（{string.Join("、", toSummon.Select(s => s.Id.Entry))}）", 2);
+        }
+
+        // ③ 以**狂躁方式**打出**每一把**剑（含原本就在手牌里的那本）
         foreach (var sword in swords)
         {
-            if (sword.Pile?.Type != PileType.Hand) continue;      // 保险：不在手牌就别打
+            Log.Info($"[Orca] 狂热斩击·诊断：{sword.Id.Entry} pile={sword.Pile?.Type} "
+                   + $"bonus={SelfHitOf(sword)} 奥卡 {me.CurrentHp}/{me.MaxHp} 格挡 {me.Block}", 2);
+
+            if (sword.Pile?.Type != PileType.Hand)
+            {
+                Log.Warn($"[Orca] 狂热斩击：{sword.Id.Entry} 不在手牌（当前 {sword.Pile?.Type}）⇒ 跳过", 2);
+                continue;
+            }
+
             int selfHit = SelfHitOf(sword);                        // ★ 先取附加（打完后数字不变，但读在前面更直观）
             await CardCmd.AutoPlay(ctx, sword, null);
             Log.Info($"[Orca] 狂热斩击：以狂躁方式打出【{sword.Id.Entry}】", 2);
