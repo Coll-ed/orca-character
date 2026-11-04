@@ -376,6 +376,7 @@ public sealed class OrcaBloodline : RelicModel
             if (!_spokeCombatStart)
             {
                 _spokeCombatStart = true;
+                OrcaVeilTuner.ApplyNow("战斗开始");     // ★ 兜底：NodeAdded 覆盖不到"复用节点"的战斗骨架
                 OrcaSpeech.ResetCombat();
                 OrcaSpeech.SayOne(Owner.Creature, VfxDuration.Standard,
                     "ORCA.banter.combatStart.1", "ORCA.banter.combatStart.2", "ORCA.banter.combatStart.3",

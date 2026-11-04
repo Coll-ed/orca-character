@@ -197,6 +197,39 @@ internal static partial class OrcaVeilTuner
     /// </summary>
     private static readonly double[] NodeAddedRetryDelays = { 0.10, 0.30, 0.70 };
 
+    /// <summary>
+    ///     立刻扫一次**整棵场景树**并套当前倍数（并追加两次短延迟补偿）。
+    ///
+    ///     <para>★ 兜底时点：战斗开始（由遗物的 <c>AfterPlayerTurnStart</c> 首回合调用）。
+    ///     <c>SceneTree.NodeAdded</c> 在"节点进树"时触发，但战斗骨架可能
+    ///     **复用已有节点 / 换骨架数据**（不产生 NodeAdded）⇒ 靠它覆盖不到。
+    ///     每场战斗刷一次，代价是一次树遍历（几十个节点），与轮询无关。</para>
+    /// </summary>
+    private static readonly double[] ApplyNowRetryDelays = { 0.20, 0.60 };
+
+    internal static void ApplyNow(string why)
+    {
+        EnsureLoaded();
+        if (Engine.GetMainLoop() is not SceneTree tree || tree.Root == null)
+        {
+            OrcaLog.Warn($"[Orca] 黑纱透明度：{why} 时拿不到场景根，本次跳过");
+            return;
+        }
+
+        var root = tree.Root;
+        int hits = ApplyToTree(root);
+        OrcaLog.Info($"[Orca] 黑纱透明度：{why} → 扫全树命中 {hits} 个槽位（{Display}）", 2);
+
+        foreach (var delay in ApplyNowRetryDelays)
+        {
+            var timer = tree.CreateTimer(delay);
+            timer.Timeout += () =>
+            {
+                if (GodotObject.IsInstanceValid(root)) ApplyToTree(root);
+            };
+        }
+    }
+
     /// <summary>节点进树回调：只认 Spine 骨架节点（类型名比对是唯一开销）。</summary>
     private static void OnSpineNodeAdded(Node node)
     {
