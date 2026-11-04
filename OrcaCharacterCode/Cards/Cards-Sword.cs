@@ -198,10 +198,14 @@ public sealed class OrcaCrimsonTemper : OrcaCard
 //   删除方式：整类移除 + 打出时显式打 WARN 记录"尚未实现"，不留静默空卡。
 
 /// <summary>
-///     ★ 狂热斩击（3 费 · 魔剑 · 技能 · 蓝卡 Uncommon；**未升级时带虚无**，敲后去掉）。
+///     ★ 狂热斩击（**1 费** · 魔剑 · 攻击 · 蓝卡 Uncommon；**未升级时带虚无**，敲后去掉）。
 ///
-///     <para>用户口径：<i>"将当前手牌中的攻击牌消耗，打出卡组中狂躁的【嗜血魔剑】"</i>，
-///     并指明参考**储君的【征召上前】**：<i>"召唤到手里来，以狂躁的方式直接打出"</i>。</para>
+///     <para><b>2026-11-04 改版（用户新口径）</b>：1 费；**不再消耗手牌中的攻击牌**；
+///     以狂躁方式打出所携带的那把剑，且**这一斩同时扫过场上所有人（包括奥卡自己）**；
+///     自伤会致死时，本牌显示"禁止打出"，强制路径（狂躁 / 龙族魔典）同样不生效。</para>
+///
+///     <para>历史口径（保留备查）：<i>"将当前手牌中的攻击牌消耗，打出卡组中狂躁的【嗜血魔剑】"</i>，
+///     参考储君的【征召上前】：<i>"召唤到手里来，以狂躁的方式直接打出"</i>。</para>
 ///
 ///     <para>
 ///     实现照抄原版 <c>SummonForth</c>（反编译实据）：
@@ -223,24 +227,73 @@ public sealed class OrcaFrenzySlash : OrcaCard
 {
     public override OrcaOrbForm OrbForm => OrcaOrbForm.Sword;
 
-    public OrcaFrenzySlash() : base(2, (CardType)1, (CardRarity)3, (TargetType)1) { }  // 2 费 · Attack · Uncommon · Self　（按卡牌说明1.txt：2费/攻击牌）
+    public OrcaFrenzySlash() : base(1, (CardType)1, (CardRarity)3, (TargetType)1) { }  // 1 费 · Attack · Uncommon · Self　（2026-11-04 改版：2→1 费）
 
     /// <summary>★ 未升级时带**虚无**（用户口径）；敲后由 <see cref="OnUpgrade" /> 去掉。</summary>
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Ethereal };
+
+    /// <summary>
+    ///     能不能打出：**这一斩扫到奥卡自己的那一下不能把她打死**（至少留 1 点有效生命）。
+    ///     <para>★ 2026-11-04 用户裁定：「斩击把自己打死会和龙剑一样有一个禁止打出的提示」。
+    ///     判定用"当前生命 + 格挡"（伤害会先被格挡吃掉），与 <c>OnPlay</c> 里的拒绝口径**同源**。</para>
+    /// </summary>
+    protected override bool IsPlayable
+    {
+        get
+        {
+            try
+            {
+                var me = Owner?.Creature;
+                if (me == null) return true;                       // 取不到就不拦
+                var sword = FindSwords().FirstOrDefault();
+                if (sword == null) return true;                    // 没剑可打 ⇒ 不因自伤拦
+                return SelfHitOf(sword) < me.CurrentHp + me.Block;
+            }
+            catch
+            {
+                return true;                                       // 判定失败不拦牌
+            }
+        }
+    }
+
+    /// <summary>这一斩会对奥卡自己造成多少点：等于所携带那把剑的伤害附加。</summary>
+    private static int SelfHitOf(CardModel sword) => sword switch
+    {
+        OrcaBloodSword s => s.Bonus,
+        OrcaBloodBlade b => b.Bonus,
+        _ => 0,
+    };
+
+    /// <summary>牌堆里（抽牌堆 / 弃牌堆 / 消耗堆，任一非手牌位置）携带的那把剑。</summary>
+    private List<CardModel> FindSwords()
+    {
+        var state = Owner.PlayerCombatState;
+        if (state == null) return new List<CardModel>();
+        return state.AllCards
+            .Where(c => c is OrcaBloodSword or OrcaBloodBlade)
+            .ToList();
+    }
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         var state = Owner.PlayerCombatState;
         if (state == null) return;
 
-        // ① 消耗**当前手牌中的所有攻击牌**
-        var hand = PileType.Hand.GetPile(Owner);
-        var attacks = hand.Cards.Where(c => c.Type == CardType.Attack).ToList();
-        foreach (var atk in attacks)
+        // ① 改版（2026-11-04）：**不再消耗手牌中的攻击牌**（用户新口径）。
+        //    改为"禁止打出"闸门：这一斩自伤会致死 ⇒ 拒绝（含强制路径：狂躁 / 龙族魔典）。
+        //    与 IsPlayable 同源判据：自伤 < 当前生命 + 格挡。
+        var me = Owner.Creature;
+        var carried = FindSwords();
+        foreach (var s in carried)
         {
-            await CardCmd.Exhaust(ctx, atk, false, false);
+            int selfHitProbe = SelfHitOf(s);
+            if (selfHitProbe >= me.CurrentHp + me.Block)
+            {
+                Log.Info($"[Orca] 狂热斩击：自伤 {selfHitProbe} ≥ 有效生命 {me.CurrentHp}+{me.Block}"
+                       + " ⇒ **拒绝**（强制打出同样不生效）", 2);
+                return;
+            }
         }
-        Log.Info($"[Orca] 狂热斩击：消耗了手牌中 {attacks.Count} 张攻击牌", 2);
 
         // ② 不论何处，把【嗜血龙剑】召唤到手里（照 SummonForth 的写法）
         // ★ 2026-10-05 扩到**两种剑**：权威卡牌说明1.txt「狂热斩击」写的是
@@ -249,8 +302,7 @@ public sealed class OrcaFrenzySlash : OrcaCard
         //    OrcaBloodSword → OrcaBloodBlade，原版遗物「古老牙齿」触发）。
         //   原先只找 <c>OrcaBloodSword</c> ⇒ 玩家用古老牙齿升成魔剑后**一个字都找不到，
         //   本牌直接打空**。现在按"打出你携带的那把剑"取（未升级时是龙剑、升级后是魔剑）。
-        var swords = state.AllCards
-            .Where(c => c is OrcaBloodSword or OrcaBloodBlade)
+        var swords = FindSwords()
             .Where(c => c.Pile == null || c.Pile.Type != PileType.Hand)
             .ToList();
         if (swords.Count == 0)
@@ -265,8 +317,19 @@ public sealed class OrcaFrenzySlash : OrcaCard
         foreach (var sword in swords)
         {
             if (sword.Pile?.Type != PileType.Hand) continue;      // 保险：不在手牌就别打
+            int selfHit = SelfHitOf(sword);                        // ★ 先取附加（打完后数字不变，但读在前面更直观）
             await CardCmd.AutoPlay(ctx, sword, null);
             Log.Info($"[Orca] 狂热斩击：以狂躁方式打出【{sword.Id.Entry}】", 2);
+
+            // ★★ 2026-11-04 改版：**这一斩同时扫到场上所有人（包括奥卡自己）**。
+            //    走伤害管线（不是卖血）⇒ 格挡先吃、易伤会放大、银龙血统计入"受到伤害"。
+            if (selfHit > 0)
+            {
+                await DamageCmd.Attack(selfHit).FromCard(this, play).Targeting(me)
+                    .WithHitFx("vfx/vfx_attack_slash", null, null)
+                    .Execute(ctx);
+                Log.Info($"[Orca] 狂热斩击：同一斩扫到奥卡自己 {selfHit} 点（当前 {me.CurrentHp}/{me.MaxHp}，格挡 {me.Block}）", 2);
+            }
         }
     }
 
