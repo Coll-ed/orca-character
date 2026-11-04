@@ -41,6 +41,8 @@ public sealed class OrcaCardPool : CardPoolModel
         ModelDb.Card<OrcaBloodScabbard>(),
         ModelDb.Card<OrcaCrimsonTemper>(),
         ModelDb.Card<OrcaFrenzySlash>(),
+        //   ★ 卡包3（权威 `卡牌包3.txt`）
+        ModelDb.Card<OrcaThirstySword>(),      // 渴血猩剑 1费 攻击 白（存附加进魔剑）
         //   银龙系
         ModelDb.Card<OrcaBloodForge>(),
         ModelDb.Card<OrcaNirvanaGrasp>(),

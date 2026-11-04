@@ -65,6 +65,8 @@
   "ORCA_RUIN_BURN.title": "毁烧",
   "ORCA_STRIKE.description": "造成{Damage:diff()}点伤害。",
   "ORCA_STRIKE.title": "打击",
+  "ORCA_THIRSTY_SWORD.description": "消耗一张手牌，对一名敌人造成{Damage:diff()}点伤害；\n将本次[gold]未被格挡伤害[/gold]的 50%（向下取整）存入[gold]嗜血魔剑[/gold]的伤害附加。",
+  "ORCA_THIRSTY_SWORD.title": "渴血猩剑",
   "ORCA_TRAMPLE.description": "对所有敌人造成{Damage:diff()}点伤害，并给予{Burn:diff()}层[gold]焚烧[/gold]。",
   "ORCA_TRAMPLE.title": "践踏",
   "ORCA_VOID_RETURN.description": "场上所有角色无法回复生命（[gold]吸血[/gold]不受影响）；被阻止的回复按 {Ratio}% 转入[gold]嗜血魔剑[/gold]的伤害附加。",
