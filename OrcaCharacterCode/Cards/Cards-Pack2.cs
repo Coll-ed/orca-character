@@ -233,6 +233,12 @@ public sealed class OrcaRollingFlame : OrcaCard
             _replaying = true;
             Log.Info("[Orca] 卷焰斩：被消耗 ⇒ 立刻再打出一次", 2);
             await CardCmd.AutoPlay(choiceContext, this, null);
+
+            // ★★ 用户裁定（2026-11-04；权威 卡包3.txt L3）：「立刻打出一次**后进入消耗牌堆**」。
+            //    AutoPlay 结束时会按正常出场规则把牌送进**弃牌堆**（它没有 Exhaust 词条）
+            //    ⇒ 必须再显式消耗一次，否则会留在弃牌堆里被反复抽到。
+            //    ⚠️ 这里仍在 _replaying == true 的保护期内 ⇒ 重入本钩子会被上面的守卫挡掉，不会递归。
+            await CardCmd.Exhaust(choiceContext, this, false, false);
         }
         catch (Exception ex)
         {

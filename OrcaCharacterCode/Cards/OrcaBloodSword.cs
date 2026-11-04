@@ -213,8 +213,14 @@ public sealed class OrcaBloodSword : OrcaFrenzyCard
 
         if (lifeLoss > payable)
         {
-            OrcaLog.Info($"[Orca] 嗜血龙剑：代价 {lifeLoss} 超过当前生命可支付上限 {payable} ⇒ 钳到 {Math.Max(payable, 0)}");
-            lifeLoss = Math.Max(payable, 0);
+            // ★★ 用户裁定（2026-11-04）：代价超过可支付上限 ⇒ **拒绝**，不再"钳到 payable"。
+            //    原因：IsPlayable 已把这种情形标成"禁止打出"（并念拒绝台词），
+            //    但强制路径（狂躁 / 龙族魔典 / 狂热斩击）会绕过 IsPlayable；
+            //    旧写法在强制路径里"扣一点血 + 照给强化 + 留 1 点生命" ⇒ 等于白嫖禁止判定。
+            //    现在强制路径同样不生效：不失去生命、不给伤害附加。
+            OrcaLog.Info($"[Orca] 嗜血龙剑：代价 {lifeLoss} 超过可支付上限 {payable} ⇒ **拒绝**"
+                       + "（强制打出同样不生效：不失去生命、不给伤害附加）");
+            return;
         }
 
         if (lifeLoss <= 0)
