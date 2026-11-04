@@ -150,6 +150,7 @@ internal static partial class OrcaVeilTuner
     internal static int ApplyToTree(Node? root)
     {
         EnsureLoaded();
+        EnsureNodeHook();
         if (root == null || !GodotObject.IsInstanceValid(root)) return 0;
 
         var n = 0;
@@ -162,42 +163,43 @@ internal static partial class OrcaVeilTuner
     }
 
     /// <summary>
-    ///     ★ 进房间时刷一次透明度（**事件驱动**，取代原来的 0.5s 常驻轮询）。
+    ///     ★ 接引擎自带的 <c>SceneTree.NodeAdded</c> 信号（**不挂钩子、不轮询**）。
     ///
-    ///     <para>为什么挂在"进房间"：引擎有 <c>AbstractModel.AfterRoomEntered(AbstractRoom)</c>
-    ///     （实据：<c>AbstractModel.cs:1153</c>，由 <c>Hook.AfterRoomEntered</c> 派发），
-    ///     战斗 / 商店 / 篝火 / 事件都是"进房间" ⇒ 每进一次刷一次即可，
-    ///     不必每 0.5 秒走一遍全树（用户 2026-11-04：「感觉很低效」）。</para>
-    ///
-    ///     <para>为什么要补偿几次：房间的骨架往往比 <c>AfterRoomEntered</c> 晚几帧才建好
-    ///     ⇒ 立刻刷一次 + 三次延迟补偿，然后**彻底停止**（不常驻）。</para>
+    ///     <para>用户口径（2026-11-04）：「别挂钩子了，直接询问自带的 API，因为我们要走商店的」。
+    ///     做法：任何节点被 <c>AddChild</c> 进场景树时，Godot 都会发 <c>NodeAdded</c>；
+    ///     我们只比对 <c>GetClass() == MegaSprite.spineClassName</c>（与
+    ///     <see cref="OrcaSceneSkin.FindSpineSprites" /> **同一判据，不复制第二份**），
+    ///     命中就立刻套上当前倍数 ⇒ 战斗 / 商店 / 选人 / 任何场景**天然全覆盖**，
+    ///     且没有周期扫描的开销。</para>
     /// </summary>
-    private static readonly double[] RoomEnterSweepDelays = { 0.0, 0.10, 0.30, 0.70 };
+    private static bool _nodeHookInstalled;
 
-    internal static void ApplyOnRoomEntered()
+    private static void EnsureNodeHook()
     {
-        EnsureLoaded();
-        if (Engine.GetMainLoop() is not SceneTree tree || tree.Root == null)
+        if (_nodeHookInstalled) return;
+        if (Engine.GetMainLoop() is not SceneTree tree)
         {
-            OrcaLog.Warn("[Orca] 黑纱透明度：进房间时拿不到场景根，本次跳过");
+            OrcaLog.Warn("[Orca] 黑纱透明度：拿不到 SceneTree，NodeAdded 未接入（面板调值仍可用）");
             return;
         }
 
-        var root = tree.Root;
-        foreach (var delay in RoomEnterSweepDelays)
-        {
-            if (delay <= 0.0)
-            {
-                int now = ApplyToTree(root);
-                OrcaLog.Info($"[Orca] 黑纱透明度：进房间 → 立刻刷 {now} 个 SpineSprite（{Display}）", 2);
-                continue;
-            }
+        _nodeHookInstalled = true;
+        tree.NodeAdded += OnSpineNodeAdded;
+        OrcaLog.Info("[Orca] 黑纱透明度：已接入 SceneTree.NodeAdded（引擎自带信号，零轮询）", 2);
+    }
 
-            var timer = tree.CreateTimer(delay);
-            timer.Timeout += () =>
-            {
-                if (GodotObject.IsInstanceValid(root)) ApplyToTree(root);
-            };
+    /// <summary>节点进树回调：只认 Spine 骨架节点（类型名比对是唯一开销）。</summary>
+    private static void OnSpineNodeAdded(Node node)
+    {
+        try
+        {
+            if (!GodotObject.IsInstanceValid(node)) return;
+            if (node.GetClass() != MegaSprite.spineClassName) return;
+            TrackAndApply(node);
+        }
+        catch (Exception ex)
+        {
+            OrcaLog.Warn($"[Orca] 黑纱透明度：NodeAdded 回调出错（本条骨架跳过）：{ex.Message}", 2);
         }
     }
 
@@ -205,6 +207,7 @@ internal static partial class OrcaVeilTuner
     internal static int TrackAndApply(Node spineSprite)
     {
         EnsureLoaded();
+        EnsureNodeHook();                   // 首次套皮时把 NodeAdded 接上（覆盖之后的所有场景）
         Track(spineSprite);
         return ApplyTo(spineSprite, "套皮后");
     }
