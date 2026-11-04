@@ -67,7 +67,7 @@ internal static class OrcaSkinPanel
     private const int ArrowWidth = 34;
 
     /// <summary>「黑纱透明度」行的标签文字（控件做在主界面换人面板里，用户直接拧）。</summary>
-    private const string VeilLabelText = "纱透明度";
+    // 标签文字统一来自 OrcaPartGroups.Label（单一来源；用户 2026-11-04 要"角/衣服/装饰"多组）。
 
     /// <summary>百分比数值标签的固定宽度（像素）——避免数值位数变化让箭头乱跳。</summary>
     private const int VeilValueWidth = 46;
@@ -75,7 +75,7 @@ internal static class OrcaSkinPanel
     private static PanelContainer? _panel;
     private static Label? _title;
     private static Control? _previewBox;
-    private static Label? _veilValue;
+    private static Label?[] _partValues = System.Array.Empty<Label?>();
     private static Node? _previewSpine;
     private static string _previewSkinTag = string.Empty;
     private static bool _previewAnimStarted;
@@ -120,14 +120,24 @@ internal static class OrcaSkinPanel
             row.AddChild(_previewBox);
             row.AddChild(MakeArrow("》", +1));
 
-            // ── 黑纱透明度（婚纱专用；运行时按槽位调，不碰素材，见 OrcaVeilTuner）──
-            var veilRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            veilRow.AddChild(new Label { Text = VeilLabelText });
-            veilRow.AddChild(MakeVeilArrow("◀", -1));
-            _veilValue = new Label { Text = OrcaVeilTuner.Display, CustomMinimumSize = new Vector2(VeilValueWidth, 0) };
-            veilRow.AddChild(_veilValue);
-            veilRow.AddChild(MakeVeilArrow("▶", +1));
-            column.AddChild(veilRow);
+            // ── 各部位透明度（纱 / 角 / 衣服 / 装饰；运行时按槽位调，不碰素材）──
+            _partValues = new Label?[OrcaPartGroups.Count];
+            for (int i = 0; i < OrcaPartGroups.Count; i++)
+            {
+                var group = OrcaPartGroups.At(i);
+                var partRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+                partRow.AddChild(new Label { Text = OrcaPartGroups.Label(group) });
+                partRow.AddChild(MakeVeilArrow(group, "◀", -1));
+                var valueLabel = new Label
+                {
+                    Text = OrcaVeilTuner.DisplayOf(group),
+                    CustomMinimumSize = new Vector2(VeilValueWidth, 0),
+                };
+                _partValues[i] = valueLabel;
+                partRow.AddChild(valueLabel);
+                partRow.AddChild(MakeVeilArrow(group, "▶", +1));
+                column.AddChild(partRow);
+            }
 
             // 拖动：挂在面板自己身上（箭头按钮会先吃掉自己的点击）
             panel.GuiInput += @event => OnPanelGuiInput(@event, panel);
@@ -167,24 +177,24 @@ internal static class OrcaSkinPanel
         return button;
     }
 
-    /// <summary>「纱透明度」的左右箭头：调一档 + 立刻重刷（含预览小人，所以松手就能看到）。</summary>
-    private static Button MakeVeilArrow(string text, int direction)
+    /// <summary>某一组的左右箭头：调一档 + 立刻重刷（含预览小人，所以松手就能看到）。</summary>
+    private static Button MakeVeilArrow(OrcaPartGroup group, string text, int direction)
     {
         var button = new Button
         {
             Text = text,
             CustomMinimumSize = new Vector2(ArrowWidth, 0),
         };
-        button.Pressed += () => StepVeil(direction);
+        button.Pressed += () => StepVeil(group, direction);
         return button;
     }
 
-    /// <summary>调一档黑纱透明度，并把数值写回面板标签。</summary>
-    private static void StepVeil(int direction)
+    /// <summary>调一档某个部位的透明度，并把数值写回对应的标签。</summary>
+    private static void StepVeil(OrcaPartGroup group, int direction)
     {
         try
         {
-            OrcaVeilTuner.Step(direction);
+            OrcaVeilTuner.Step(group, direction);
 
             // ★ 关键：预览小人**不经过 OrcaSceneSkin.Apply**，光靠"追踪表"刷不到它 ⇒
             //   这里直接遍历当前选人界面这棵子树，把在场的 SpineSprite 全部重刷一遍。
@@ -197,16 +207,22 @@ internal static class OrcaSkinPanel
             {
                 n += OrcaVeilTuner.ApplyToTree(_previewSpine);
             }
-            OrcaLog.Info($"[Orca] 黑纱透明度 {OrcaVeilTuner.Display}：本次按场景重刷 {n} 个 SpineSprite", 2);
+            OrcaLog.Info($"[Orca] {OrcaPartGroups.Label(group)} {OrcaVeilTuner.DisplayOf(group)}："
+                       + $"本次按场景重刷 {n} 个 SpineSprite", 2);
 
-            if (_veilValue != null && GodotObject.IsInstanceValid(_veilValue))
+            int idx = (int)group;
+            if (idx >= 0 && idx < _partValues.Length)
             {
-                _veilValue.Text = OrcaVeilTuner.Display;
+                var label = _partValues[idx];
+                if (label != null && GodotObject.IsInstanceValid(label))
+                {
+                    label.Text = OrcaVeilTuner.DisplayOf(group);
+                }
             }
         }
         catch (Exception ex)
         {
-            OrcaLog.Warn($"[Orca] 调节黑纱透明度失败：{ex.Message}", 2);
+            OrcaLog.Warn($"[Orca] 调节部位透明度失败：{ex.Message}", 2);
         }
     }
 

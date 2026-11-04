@@ -34,12 +34,11 @@ internal static partial class OrcaVeilTuner
     ///     在"刚设完骨架数据"这一刻**全是空**（皮肤件还没挂上）⇒ 只认 attachment 名会一个都匹配不到。
     ///     所以按**槽位名**匹配，attachment 名作为兜底（同一份表两处都认，不复制第二份）。</para>
     /// </summary>
-    private static readonly string[] TargetNames =
-    {
-        "WD_Skirt_inner",     // 战斗
-        "WD_Dress_Middle",    // 选人/主界面
-        "B-Voile",            // 商店
-    };
+    /// <summary>
+    ///     目标件名 → 分组：**唯一来源在 <see cref="OrcaPartGroups.Names" />**
+    ///     （用户 2026-11-04：「多加几个套件的透明度：角，衣服，装饰这类」）。
+    /// </summary>
+    // TargetNames 已删除：分组映射搬到 OrcaPartGroups（单一来源）。
 
     /// <summary>Godot 的用户数据虚拟路径前缀（引擎协议常量，只能照写）。</summary>
     private const string UserScheme = "user://";   // hardcode-ok: Godot 引擎定义的虚拟路径前缀，字符串由引擎规定，只能照写
@@ -66,21 +65,37 @@ internal static partial class OrcaVeilTuner
     /// <summary>「一个都没匹配上」的诊断是否已经打过（只打一次，避免每次调值都刷屏）。</summary>
     private static bool _dumpedSlots;
 
-    private static float _multiplier = DefaultMultiplier;
+    /// <summary>每组的当前倍数（下标 = <see cref="OrcaPartGroup" />）。</summary>
+    private static readonly float[] Multipliers = InitMultipliers();
+
+    private static float[] InitMultipliers()
+    {
+        var a = new float[OrcaPartGroups.Count];
+        for (int i = 0; i < a.Length; i++) a[i] = DefaultMultiplier;
+        return a;
+    }
+
     private static bool _loaded;
 
     /// <summary>已经被套过皮的 SpineSprite（改倍数时要立刻重刷在场的所有小人）。</summary>
     private static readonly List<GodotObject> Tracked = new();
 
-    /// <summary>当前倍数（0.20 ~ 1.00）。</summary>
-    internal static float Multiplier
+    /// <summary>取某组的当前倍数（会先读档一次）。</summary>
+    internal static float MultiplierOf(OrcaPartGroup group)
     {
-        get { EnsureLoaded(); return _multiplier; }
+        EnsureLoaded();
+        return Multipliers[(int)group];
     }
 
-    /// <summary>百分比显示，如 <c>85%</c>。</summary>
-    internal static string Display => string.Format(CultureInfo.InvariantCulture, "{0:0}%",
-                                                    _multiplier * PercentScale);
+    /// <summary>兼容旧调用：等于纱组的倍数。</summary>
+    internal static float Multiplier => MultiplierOf(OrcaPartGroup.Veil);
+
+    /// <summary>某组的百分比显示，如 <c>85%</c>。</summary>
+    internal static string DisplayOf(OrcaPartGroup group) =>
+        string.Format(CultureInfo.InvariantCulture, "{0:0}%", MultiplierOf(group) * PercentScale);
+
+    /// <summary>兼容旧调用：纱组的百分比。</summary>
+    internal static string Display => DisplayOf(OrcaPartGroup.Veil);
 
     private static string StorePath => ProjectSettings.GlobalizePath(UserScheme + StoreFileName);
 
@@ -99,14 +114,36 @@ internal static partial class OrcaVeilTuner
             }
 
             var text = File.ReadAllText(path).Trim();
-            if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+            if (text.Length == 0)
             {
-                OrcaLog.Warn($"[Orca] 黑纱透明度存档内容无法解析（{text}）⇒ 用默认 {Display}", 2);
+                OrcaLog.Info($"[Orca] 部位透明度：存档为空，用默认 {Display}", 2);
                 return;
             }
 
-            _multiplier = Clamp(v);
-            OrcaLog.Info($"[Orca] 黑纱透明度：读档 {Display}", 2);
+            // ★ 多组格式：veil=0;horn=1;dress=1;decor=1
+            if (text.Contains('='))
+            {
+                foreach (var part in text.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var kv = part.Split('=', 2);
+                    if (kv.Length != 2) continue;
+                    if (!OrcaPartGroups.TryParseKey(kv[0].Trim(), out var g)) continue;
+                    if (!float.TryParse(kv[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) continue;
+                    Multipliers[(int)g] = Clamp(value);
+                }
+                OrcaLog.Info($"[Orca] 部位透明度：读档 {DescribeAll()}", 2);
+                return;
+            }
+
+            // 旧格式（只有一个数字）⇒ 当作纱组，其余保持默认（向后兼容，不丢老存档）
+            if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var legacy))
+            {
+                Multipliers[(int)OrcaPartGroup.Veil] = Clamp(legacy);
+                OrcaLog.Info($"[Orca] 部位透明度：读档（旧格式，仅纱 {Display}），其余组用默认", 2);
+                return;
+            }
+
+            OrcaLog.Warn($"[Orca] 部位透明度：存档内容无法解析（{text}）⇒ 全部用默认", 2);
         }
         catch (Exception ex)
         {
@@ -117,21 +154,43 @@ internal static partial class OrcaVeilTuner
     private static float Clamp(float v) => Math.Clamp(v, MinMultiplier, MaxMultiplier);
 
     /// <summary>按 <paramref name="steps" /> 步调整（正=更实、负=更透），落盘并立刻重刷在场小人。</summary>
-    internal static float Step(int steps)
+    internal static float Step(int steps) => Step(OrcaPartGroup.Veil, steps);
+
+    /// <summary>按 <paramref name="steps" /> 步调整**某一组**（正=更实、负=更透），落盘并立刻重刷在场小人。</summary>
+    internal static float Step(OrcaPartGroup group, int steps)
     {
         EnsureLoaded();
-        _multiplier = Clamp(_multiplier + steps * StepMultiplier);
+        int idx = (int)group;
+        Multipliers[idx] = Clamp(Multipliers[idx] + steps * StepMultiplier);
         Save();
         var n = ReapplyAll();
-        OrcaLog.Info($"[Orca] 黑纱透明度 → {Display}（本次重刷 {n} 个 SpineSprite）", 2);
-        return _multiplier;
+        OrcaLog.Info($"[Orca] {OrcaPartGroups.Label(group)} → {DisplayOf(group)}（本次重刷 {n} 个 SpineSprite）", 2);
+        return Multipliers[idx];
+    }
+
+    /// <summary>四组的当前值，形如 <c>veil=0%;horn=100%</c>（日志用）。</summary>
+    private static string DescribeAll()
+    {
+        var parts = new List<string>(OrcaPartGroups.Count);
+        for (int i = 0; i < OrcaPartGroups.Count; i++)
+        {
+            var g = OrcaPartGroups.At(i);
+            parts.Add($"{OrcaPartGroups.Key(g)}={DisplayOf(g)}");
+        }
+        return string.Join("、", parts);
     }
 
     private static void Save()
     {
         try
         {
-            File.WriteAllText(StorePath, _multiplier.ToString("0.##", CultureInfo.InvariantCulture));
+            var parts = new List<string>(OrcaPartGroups.Count);
+            for (int i = 0; i < OrcaPartGroups.Count; i++)
+            {
+                var g = OrcaPartGroups.At(i);
+                parts.Add($"{OrcaPartGroups.Key(g)}={Multipliers[i].ToString("0.##", CultureInfo.InvariantCulture)}");
+            }
+            File.WriteAllText(StorePath, string.Join(";", parts));
         }
         catch (Exception ex)
         {
@@ -315,7 +374,6 @@ internal static partial class OrcaVeilTuner
             var slotsVariant = skeleton.BoundObject.Call("get_slots");
             if (slotsVariant.VariantType != Variant.Type.Array) return 0;
 
-            var k = _multiplier;
             var hit = 0;
             var scanned = 0;
             var orcaLike = false;                            // ★ 只有"像奥卡"的骨架才摊开 dump（敌人骨架会占掉一次性名额）
@@ -343,9 +401,12 @@ internal static partial class OrcaVeilTuner
                 }
 
                 // ★ 主判据 = 槽位名（实测与 region 名同名）；attachment 名作兜底。
-                if (!IsTarget(slotName) && !IsTarget(attachmentName)) continue;
+                //   分组映射在 OrcaPartGroups（单一来源）；不在任何组的件保持原样。
+                var group = OrcaPartGroups.GroupOf(slotName) ?? OrcaPartGroups.GroupOf(attachmentName);
+                if (group == null) continue;
 
                 // (k,k,k,k) = RGB 与 α 同乘 k ⇒ 与贴图级预乘同比缩放等价
+                float k = Multipliers[(int)group.Value];
                 slot.Call("set_color", new Color(k, k, k, k));
                 hit++;
             }
@@ -371,15 +432,6 @@ internal static partial class OrcaVeilTuner
             OrcaLog.Warn($"[Orca] 黑纱透明度应用失败（{why}，不影响画面其余部分）：{ex.Message}", 2);
             return 0;
         }
-    }
-
-    private static bool IsTarget(string name)
-    {
-        foreach (var t in TargetNames)
-        {
-            if (string.Equals(t, name, StringComparison.Ordinal)) return true;
-        }
-        return false;
     }
 
     /// <summary>判断这条骨架是否"像奥卡"（用于限制诊断输出，避免被敌人骨架占掉一次性名额）。</summary>
