@@ -41,14 +41,28 @@ public sealed class OrcaBloodline : RelicModel
     public override Task BeforeCombatStart()
     {
         OrcaVeilTuner.ApplyNow("战斗开始(战前)");
+
+        // ★ 2026-12-09 新增（防御性收尾）：**开战前**再清一次印记 / 临时消耗词条 / 解封账本。
+        //   为什么收尾要两处都做：正常路径由 AfterCombatEnd 清（见那边），但"中途退出战斗再读档"
+        //   之类的情形不保证走到那里；而印记是把 `CardKeyword.Unplayable` 挂在 CardModel 上
+        //   ⇒ 一旦残留，牌组里那几张牌会**永久打不出**。开战前无战斗状态可读，
+        //   清除动作用的是已记录的引用，两个钩子里都跑一遍是安全的（幂等）。
+        OrcaPack3State.ResetAll("战斗开始(战前)");
+
         return Task.CompletedTask;
     }
 
     /// <summary>受伤转血上限的比例（50%）。</summary>
     private const decimal DamageToMaxHpRatio = 0.5m;
 
-    /// <summary>未受伤回合的回复比例（2%）。</summary>
-    private const decimal HealRatio = 0.02m;
+    /// <summary>
+    ///     每回合回血的基准比例（最大生命的百分比）。
+    ///
+    ///     <para>★ 2026-12-09：由 <c>private</c> 放开为 <c>internal</c>，供
+    ///     <see cref="OrcaBloodScaleArmorPower" />（锻鳞血甲「每失去生命就触发银龙血统的回血」）
+    ///     取用 —— **数值仍只有这一处**（单一来源），不代表规则变了。</para>
+    /// </summary>
+    internal const decimal HealRatio = 0.02m;
 
     /// <summary>
     ///     ★★ 上回合**是否被敌人打过** —— 只给 ②（回合回血）的"翻倍"判定用。
@@ -162,10 +176,13 @@ public sealed class OrcaBloodline : RelicModel
     ///     只打一个 bool 标记，与浴血涅槃的 <c>_pending</c> 打标是同一套做法。</para>
     /// </summary>
     public override decimal ModifyHpLostAfterOsty(
-        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing)
     {
         try
         {
+            // 0.115：预览调用（Immediate / Poison）只是界面预演，不是真挨打 —— 不能给它打「敌人伤害」标记。
+            if (timing != DamagePreviewTiming.None) return amount;
+
             var me = Owner?.Creature;
             if (me != null && target == me && amount > 0 && dealer != null && dealer != me)
             {
@@ -446,9 +463,21 @@ public sealed class OrcaBloodline : RelicModel
     ///     <para>挂点 = <c>AbstractModel.AfterDeath</c>（任何生物死亡都会广播）。
     ///     只认**敌人**死亡：<c>!creature.IsPlayer</c>；玩家自己死了不冒台词。
     ///     分类上限 2 句/场，与其它类别共享每场 4 句的总额度。</para>
+    ///
+    ///     <para>★★ <b>2026-12-09 签名修正（引擎版本漂移，必须知道）</b>：
+    ///     本机 <c>sts2.dll</c> 已更新到 <b>2026-11-25</b> 那一版，<c>AbstractModel.AfterDeath</c>
+    ///     的签名从 4 个参数变成了 5 个 —— 中间多出一个 <c>CardModel source</c>（致死的那张牌）：
+    ///     <code>
+    ///     // 反射读当前 sts2.dll（唯一可信判据，不靠记忆）：
+    ///     AfterDeath(PlayerChoiceContext choiceContext, Creature creature, CardModel source,
+    ///                Boolean wasRemovalPrevented, Single deathAnimLength)
+    ///     </code>
+    ///     ⇒ 旧源码（4 参数）**编译不过**（CS0115 "没有找到适合的方法来重写"）。
+    ///     本卡的击杀台词与"死于哪张牌"无关，故新参数**只接收不使用**（命名 <c>source</c> 保持语义清楚）。</para>
     /// </summary>
     public override Task AfterDeath(
-        PlayerChoiceContext choiceContext, Creature creature, bool wasRemovalPrevented, float deathAnimLength)
+        PlayerChoiceContext choiceContext, Creature? creature, CardModel? source,
+        bool wasRemovalPrevented, float deathAnimLength)
     {
         try
         {
@@ -507,6 +536,14 @@ public sealed class OrcaBloodline : RelicModel
             }
 
             OrcaTempHp.Reset();
+
+            // ★★ 2026-12-09 新增：摘掉本场战斗留下的【印记】，并清掉卡包3 的战斗期静态账本。
+            //    为什么必须在这里：印记是把 `CardKeyword.Unplayable` 挂在 CardModel 上，而卡牌模型
+            //    **跨战斗存活**（战斗结束只是把牌放回牌组）⇒ 不清就会把牌组里的牌永久锁成不可打出。
+            //    为什么选这个位置：银龙血统是起始遗物、必然存在，是全场唯一稳的收尾钩子
+            //    （Power 会被战斗收尾清掉，不一定收得到 AfterCombatEnd）。
+            OrcaPack3State.ResetAll("战斗结束");
+
             // ★ 峰值要留到**下一场开局**用（本轮修的那笔"临时上限被写进持久值"就靠它判）⇒ 先记后清。
             _lastBattleTempPeak = Math.Max(_lastBattleTempPeak, pool);
             _combatBaseMaxHp = 0;           // ★ 下场战斗重新记基准

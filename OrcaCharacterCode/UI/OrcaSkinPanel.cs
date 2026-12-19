@@ -674,8 +674,8 @@ internal static class OrcaSkinPanel
 ///     选中角色时刷新皮肤面板 + 把选人界面那块**大人物模型**换成当前皮肤。
 ///
 ///     <para>挂点与签名照外部管理器（<c>CharacterSkinCharacterSelectSwitchPatches</c>）的实据：
-///     <c>NCharacterSelectScreen.SelectCharacter(NCharacterSelectButton, CharacterModel)</c> 的 postfix，
-///     按名字绑定 <c>characterModel</c>。</para>
+///     <c>NCharacterSelectScreen.SelectCharacter(NCharacterSelectButton)</c> 的 postfix；
+///     0.115 起该方法不再收 CharacterModel，模型从 <c>charSelectButton.Character</c> 取。</para>
 ///
 ///     <para>⚠️ 大模型是 <c>SelectCharacter</c> **内部**才挂到 <c>_bgContainer</c> 上的，
 ///     而骨架是异步加载的 ⇒ 这里**立刻试一次 + 下一帧再试一次**（未就绪时 <see cref="OrcaSceneSkin" />
@@ -684,10 +684,14 @@ internal static class OrcaSkinPanel
 [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.SelectCharacter))]
 internal static class OrcaSkinPanelSelectPatch
 {
-    private static void Postfix(NCharacterSelectScreen __instance, CharacterModel characterModel)
+    // 0.115：SelectCharacter 只剩一个参数（NCharacterSelectButton），原来的 characterModel
+    // 参数被删了 —— 角色模型改从 charSelectButton.Character 取。
+    private static void Postfix(NCharacterSelectScreen __instance, NCharacterSelectButton charSelectButton)
     {
         try
         {
+            var characterModel = charSelectButton?.Character;
+            if (characterModel == null) return;
             OrcaSkinPanel.EnsureInjected(__instance);
             OrcaSkinPanel.Refresh(__instance, characterModel);
 

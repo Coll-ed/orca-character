@@ -281,14 +281,16 @@ public sealed class OrcaBloodNirvanaPower : PowerModel
     public override PowerStackType StackType => PowerStackType.None;
 
     public override decimal ModifyHpLostAfterOsty(
-        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing)
     {
         try
         {
             if (target != Owner) return amount;
             if (amount < Owner.CurrentHp) return amount;      // 打不死 ⇒ 原样放行
 
-            _pending = true;                                   // 会打死 ⇒ 拦！
+            // 0.115：这个钩子也会在伤害预览里被调用（timing = Immediate / Poison）。
+            // 预览只算「会掉到剩 1」给人看，绝不能打 _pending 标记 —— 否则预览一下就把结算状态点亮了。
+            if (timing == DamagePreviewTiming.None) _pending = true;   // 真的会打死 ⇒ 拦！
             return Math.Max(0m, Owner.CurrentHp - 1m);         // 只掉到剩 1 点生命
         }
         catch
