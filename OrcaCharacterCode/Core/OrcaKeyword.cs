@@ -264,6 +264,37 @@ internal static class OrcaKeyword
     internal static readonly OrcaCardKeyword Overlook = new(
         "OVERLOOK", "睥睨", "打出的牌额外打出一次（每多打出一次消耗 1 层）。");
 
+    // ── 卡包3（权威 `奥卡卡包集\卡牌包3\卡牌包3.txt`）───────────────────
+    //
+    //  这五条全部**只写兜底串**：权威没有给出 buff 的正式说明文字，
+    //  而 <see cref="OrcaCardKeyword.Resolve" /> 的第 ② 条链（powers/ORCA_&lt;X&gt;_POWER）本轮也一并补齐
+    //  ⇒ 卡面浮窗与 buff 浮窗共用同一份文案（单一来源），这里只留"两处都取不到"的保险。
+
+    /// <summary>「封印」（学海为锋）。</summary>
+    internal static readonly OrcaCardKeyword Seal = new(
+        "SEAL", "封印",
+        "打出剑系卡牌造成的伤害减半；每打出一次剑系卡牌，【封印】+1 层（【解】会把这些层数换成【解封】）。");
+
+    /// <summary>「解封」（解）。</summary>
+    internal static readonly OrcaCardKeyword Unseal = new(
+        "UNSEAL", "解封",
+        "龙剑本体被打出时消耗 1 层：额外触发一次狂躁打出，并给所有敌人附加【消耗卡牌数】层【恐惧】。");
+
+    /// <summary>「恐惧」（解 给敌人的 debuff）。</summary>
+    internal static readonly OrcaCardKeyword Fear = new(
+        "FEAR", "恐惧",
+        "该敌人造成的伤害减半，减半的那部分转化为被打方的格挡；它无法给自己附加正面 buff（负面照旧）。");
+
+    /// <summary>「再撰」（再撰典籍）。</summary>
+    internal static readonly OrcaCardKeyword Rewrite = new(
+        "REWRITE", "再撰",
+        "所有卡牌获得【消耗】；被消耗时永久变化为另一张随机卡牌；所有大于 1 费的魔典牌费用 −1（本场战斗生效）。");
+
+    /// <summary>「印记」（学海为锋 / 解）。</summary>
+    internal static readonly OrcaCardKeyword Mark = new(
+        "MARK", "印记",
+        "带【印记】的卡牌无法被打出；【解】会把它们全部消耗。战斗结束时印记自动清除。");
+
     /// <summary>全部关键词（顺序 = 浮窗排列顺序）。</summary>
     internal static readonly OrcaCardKeyword[] All =
     {
@@ -271,6 +302,8 @@ internal static class OrcaKeyword
         CrimsonTemper, HealBonus,
         Soar, MoltenBone, ExtraTurn, EmberWing, Homestead,
         VoidReturn, BloodNirvana, Overlook,
+        // ★ 卡包3
+        Mark, Seal, Unseal, Fear, Rewrite,
     };
 
     /// <summary>

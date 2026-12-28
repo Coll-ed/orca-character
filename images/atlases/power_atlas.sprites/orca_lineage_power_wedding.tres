@@ -1,6 +1,6 @@
 [gd_resource type="AtlasTexture" load_steps=2 format=3 uid="uid://ccorcalineagewspr"]
 
-[ext_resource type="Texture2D" uid="uid://ccorcalineagew" path="res://images/powers/orca_lineage_power_wedding.png" id="1_orca"]
+[ext_resource type="Texture2D" uid="uid://4fnnkx37moq5" path="res://images/powers/orca_lineage_power_wedding.png" id="1_orca"]
 
 [resource]
 atlas = ExtResource("1_orca")

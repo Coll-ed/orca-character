@@ -1,7 +1,7 @@
 [gd_resource type="AtlasTexture" load_steps=2 format=3 uid="uid://corcaemberwingspr"]
 
-[ext_resource type="Texture2D" uid="uid://corcaemberwing01" path="res://images/powers/orca_ember_wing_power.png" id="1_orca"]
+[ext_resource type="Texture2D" uid="uid://0tb1i8v7ubv5" path="res://images/powers/orca_ember_wing_power.png" id="1_orca"]
 
 [resource]
 atlas = ExtResource("1_orca")
-region = Rect2(0, 0, 64, 64)
+region = Rect2(0, 0, 320, 320)

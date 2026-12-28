@@ -80,6 +80,29 @@ public sealed class OrcaBloodBlade : OrcaFrenzyCard
     }
 
     /// <summary>
+    ///     ★★ **取走全部伤害附加**（2026-12-09 新增，卡包3「再寂再生 / 温故系列」用）。
+    ///
+    ///     <para>为什么魔剑也必须有一个：`再寂再生` 的权威写的是"将**龙剑本体**储存的伤害化作临时生命值"，
+    ///     但魔剑（<c>OrcaBloodBlade</c>）**是龙剑经「古老牙齿」升上去的同一条剑**
+    ///     —— 玩家手上有什么剑就该按什么剑算（与 <see cref="OrcaSwordBonus.Add" /> 的
+    ///     <c>Pick.Both</c> 同一口径；`渴血猩剑` 也是这么做的）。
+    ///     最初只在龙剑上加了 `TakeBonus` ⇒ 带魔剑的存档打出这张牌时"一点都挡不住"（用户实机反馈）。</para>
+    ///
+    ///     <para>⚠️ <see cref="AddBonus" /> 只认正数（`if (amount &lt;= 0) return;`），
+    ///     用负数是还不了账的 ⇒ 必须单独给一个"清空并返回"的口子。</para>
+    /// </summary>
+    /// <returns>取走的附加点数（0 = 本来就没有）。</returns>
+    internal int TakeBonus()
+    {
+        var taken = _bonus;
+        if (taken <= 0) return 0;
+
+        _bonus = 0;
+        OrcaCardUi.Refresh(this);
+        return taken;
+    }
+
+    /// <summary>
     ///     主动打出时失去**最大生命**的百分比。权威口径：<i>"消耗最大生命30%（具体数值）"</i>。
     ///     ⚠️ 旧代码这里写的是"当前生命 25%" —— 已按用户裁定更正。
     /// </summary>

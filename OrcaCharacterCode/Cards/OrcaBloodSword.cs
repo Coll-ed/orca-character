@@ -170,6 +170,26 @@ public sealed class OrcaBloodSword : OrcaFrenzyCard
         OrcaCardUi.Refresh(this);
     }
 
+    /// <summary>
+    ///     ★★ **取走全部伤害附加**（2026-12-09 新增，卡包3「再寂再生」用）。
+    ///
+    ///     <para>权威原文：<i>"将龙剑本体储存的伤害化作临时生命值进行抵挡……
+    ///     新回合开始后将剩余临时生命值重新转化为龙剑的储存伤害"</i>
+    ///     ⇒ 需要"清空并返回"这一个动作。<see cref="AddBonus" /> **只认正数**
+    ///     （`if (amount &lt;= 0) return;`），用负数是加不回去的，所以必须单独给一个口子，
+    ///     而不是让调用方自己减 <c>_bonus</c>（那会把字段写点拆成两处）。</para>
+    /// </summary>
+    /// <returns>取走的附加点数（0 = 本来就没有）。</returns>
+    internal int TakeBonus()
+    {
+        var taken = _bonus;
+        if (taken <= 0) return 0;
+
+        _bonus = 0;
+        OrcaCardUi.Refresh(this);
+        return taken;
+    }
+
     public OrcaBloodSword()
         : base(2, CardType.Skill, CardRarity.Rare, TargetType.Self)
     {

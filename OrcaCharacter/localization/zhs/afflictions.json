@@ -1,0 +1,5 @@
+{
+  "ORCA_MARK_AFFLICTION.title": "印记",
+  "ORCA_MARK_AFFLICTION.description": "这张牌无法被打出。【解】会消耗掉所有带印记的牌；战斗结束时印记自动清除。",
+  "ORCA_MARK_AFFLICTION.extraCardText": "无法被打出。"
+}

@@ -126,12 +126,42 @@ internal static class OrcaPowerBigIconPatch
     private static string OverlookBigIconPath =>
         ImageHelper.GetImagePath("powers/orca_killing_intent_power.png");
 
+    /// <summary>婚纱版大图标的后缀（与 <see cref="OrcaPowerIconSkinPatch" /> 小图标同一套命名）。</summary>
+    private const string WeddingSuffix = "_wedding";
+
+    /// <summary>资源是否存在（用 Godot 的 <c>ResourceLoader.Exists</c>；包一层是为了彻底隔离异常）。</summary>
+    private static bool ResourceLoaderExists(string path)
+    {
+        try
+        {
+            return Godot.ResourceLoader.Exists(path);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static bool Prefix(PowerModel __instance, ref string __result)
     {
         try
         {
             var id = __instance?.Id.Entry.ToLowerInvariant();
-            if (id != OrcaPowerIconSkinPatch.OrcaOverlookPowerId) return true;
+            if (string.IsNullOrEmpty(id)) return true;
+            if (id != OrcaPowerIconSkinPatch.OrcaOverlookPowerId)
+            {
+                if (OrcaSkin.IsWedding)
+                {
+                    var weddingPath = ImageHelper.GetImagePath("powers/" + id + WeddingSuffix + ".png");
+                    if (ResourceLoaderExists(weddingPath))
+                    {
+                        __result = weddingPath;
+                        return false;
+                    }
+                }
+
+                return true;
+            }
 
             __result = OverlookBigIconPath;
             return false;
@@ -139,7 +169,7 @@ internal static class OrcaPowerBigIconPatch
         catch (System.Exception ex)
         {
             // 不静默：改道失败只会让大图标退回引擎的通用占位图，但根因要可查
-            OrcaLog.Warn($"[Orca] 睥睨大图标改道失败（退回引擎占位图）：{ex.Message}");
+            OrcaLog.Warn($"[Orca] 大图标改道失败（退回引擎占位图）：{ex.Message}");
             return true;
         }
     }

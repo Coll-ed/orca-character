@@ -17,5 +17,11 @@
   "VOID_RETURN.title": "归墟",
   "BLOOD_NIRVANA.title": "浴血涅槃",
   "OVERLOOK.title": "睥睨",
-  "CRIMSON_TEMPER.description": "将当前场上所有存在的【焚烧】**立刻无消耗触发一次**（层数不扣，火还在），并把敌人因此实际损失的生命**全额**加到你携带的那把剑的伤害附加上。"
+  "CRIMSON_TEMPER.description": "将当前场上所有存在的【焚烧】**立刻无消耗触发一次**（层数不扣，火还在），并把敌人因此实际损失的生命**全额**加到你携带的那把剑的伤害附加上。",
+  "MARK.title": "印记",
+  "MARK.description": "带【印记】的卡牌无法被打出；【解】会把它们全部消耗。战斗结束时印记自动清除。",
+  "SEAL.title": "封印",
+  "UNSEAL.title": "解封",
+  "FEAR.title": "恐惧",
+  "REWRITE.title": "再撰"
 }

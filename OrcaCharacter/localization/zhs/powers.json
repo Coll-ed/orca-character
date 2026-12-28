@@ -25,5 +25,22 @@
   "ORCA_VOID_RETURN_POWER.description": "场上所有角色无法回复生命（[gold]吸血[/gold]不受影响）；被阻止的回复按 {Ratio}% 转入[gold]嗜血魔剑[/gold]的伤害附加。",
   "ORCA_VOID_RETURN_POWER.title": "归墟",
   "ORCA_EMBER_WING_GUARD_POWER.title": "烬血之翼",
-  "ORCA_EMBER_WING_GUARD_POWER.description": "【翱翔】按层数消耗：受到敌人未被格挡的伤害时层数 -1，归零时消失（敲后不再于回合开始时消失）。"
+  "ORCA_EMBER_WING_GUARD_POWER.description": "【翱翔】按层数消耗：受到敌人未被格挡的伤害时层数 -1，归零时消失（敲后不再于回合开始时消失）。",
+
+  "ORCA_SEAL_POWER.description": "打出剑系卡牌造成的伤害减少 50%；每打出一次剑系卡牌，本 buff +1 层（[gold]解[/gold]会把这些层数换成[gold]解封[/gold]）。",
+  "ORCA_SEAL_POWER.title": "封印",
+  "ORCA_UNSEAL_POWER.description": "打出[gold]嗜血龙剑[/gold]时消耗 1 层：额外触发一次[gold]狂躁[/gold]打出，并给所有敌人附加（已消耗的印记牌数）层[gold]恐惧[/gold]。",
+  "ORCA_UNSEAL_POWER.title": "解封",
+  "ORCA_FEAR_POWER.description": "该敌人造成的伤害减半，减半的那部分转化为被打方的格挡；它无法给自己附加正面 buff（负面照旧）。",
+  "ORCA_FEAR_POWER.title": "恐惧",
+  "ORCA_REWRITE_POWER.description": "所有卡牌获得[gold]消耗[/gold]；被消耗时永久变化为另一张随机卡牌；所有大于 1 费的[gold]魔典[/gold]牌费用 −1。\n敲后：变化出的牌与被消耗的牌同品质。",
+  "ORCA_REWRITE_POWER.title": "再撰",
+  "ORCA_EMBER_INSCRIBE_POWER.description": "每当一张[gold]魔典[/gold]牌被消耗，往手牌中加入 1 张随机[gold]魔典[/gold]牌。\n敲后：加入的牌品质与被消耗的牌相同。",
+  "ORCA_EMBER_INSCRIBE_POWER.title": "烬典落字",
+  "ORCA_STILL_REBIRTH_POWER.description": "以临时生命抵挡伤害；每次抵挡后按抵挡量的 25%（向下）补回临时生命。\n新回合开始时，剩余部分还回[gold]嗜血龙剑[/gold]的伤害附加。",
+  "ORCA_STILL_REBIRTH_POWER.title": "再寂再生",
+  "ORCA_BLOOD_SCALE_ARMOR_POWER.description": "本回合内，你每次失去生命（含自残）都触发一次[gold]银龙血统[/gold]的回血。",
+  "ORCA_BLOOD_SCALE_ARMOR_POWER.title": "锻鳞血甲",
+  "ORCA_PAIN_CRIMSON_POWER.description": "这笔临时生命上限将在你的下个回合开始时扣回。",
+  "ORCA_PAIN_CRIMSON_POWER.title": "苦痛染绯"
 }

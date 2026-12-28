@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
+using MegaCrit.Sts2.Core.Entities.UI;
 
 namespace OrcaCharacter;
 
@@ -40,8 +41,29 @@ namespace OrcaCharacter;
 /// </summary>
 internal static class OrcaCardLibraryInjector
 {
+    /// <summary>注入的过滤器行节点名。</summary>
     private const string PoolNodeName = "OrcaPool";
+
+    /// <summary>过滤器行用的图标（顶栏角色小图标）。</summary>
     private const string IconPath = "res://images/ui/top_panel/character_icon_orca.png";
+
+    /// <summary>
+    ///     ★★ **一张是否属于"拿不到但必须能在百科里看到"的卡**
+    ///     —— 全工程**唯一**口径，两处共用：
+    ///     <list type="bullet">
+    ///       <item><c>Pools.cs</c> 的随机池排除（奖励 / 商店都不给）；</item>
+    ///       <item>百科可见性（<see cref="OrcaLibraryVisibilityPatch" /> 强制 <c>Visible</c>）。</item>
+    ///     </list>
+    ///
+    ///     <para>当前四张：<b>嗜血龙剑 / 龙族魔典</b>（起始专属）、
+    ///     <b>知新</b>（权威"不入牌组"，只能由【温故】变来）、
+    ///     <b>解</b>（用户裁定：是【学海为锋】的变化形态，不是单独的牌）。</para>
+    ///
+    ///     <para>⚠️ 它们仍然**必须注册在卡池里**（见 `Pools.cs`）：否则 `ModelDb.Card&lt;T&gt;()`
+    ///     取不到实例，`TransformIntoAfterPlay` / 古老牙齿的转换全都会失败。</para>
+    /// </summary>
+    internal static bool IsForcedVisibleInLibrary(CardModel card)
+        => card is OrcaBloodSword or OrcaDragonCodex or OrcaLearnNew or OrcaUnseal;
 
     internal static void Inject(NCardLibrary instance)
     {
@@ -186,7 +208,46 @@ internal static class OrcaCardLibraryPatch
 }
 
 /// <summary>
-///     ★★★ **让"起始专属卡"在百科里不再显示为锁定**（用户 2026-10-04 实测反馈：
+///     ★★ **让"不可获得"的卡在百科里显示为已解锁**（2026-12-09 挂在**真正的判定点**上）。
+///
+///     <para><b>为什么原来那条不管用</b>：下面 <see cref="OrcaLibraryUnlockPatch" /> 走的是
+///     "往 <c>NCardLibraryGrid._unlockedCards</c> 这个 HashSet 里补成员"的路子 ——
+///     那是**猜内部账本**的写法。用户 2026-12-09 实测反馈「知新 / 龙剑 / 龙族魔典 / 解 都被锁定了」
+///     （四张正好全是被排除出随机池的那批）⇒ 说明这版引擎里光补那个集合**不够**（或补丁没跑到）。</para>
+///
+///     <para><b>改法</b>：反射确认当前 <c>sts2.dll</c> 里
+///     <c>NCardLibraryGrid.GetCardVisibility(CardModel) → ModelVisibility</c>
+///     是 **virtual 的、并且就是"显示成锁定/未发现/可见"的最终出口**
+///     （<c>ModelVisibility</c>：<c>Visible=1 / NotSeen=2 / Locked=3</c>）。
+///     直接给它挂 postfix：我们的"不可获得卡"一律返回 <c>Visible</c>
+///     ⇒ **不再依赖任何内部集合的语义**，引擎怎么改账本都不影响。</para>
+///
+///     <para>⚠️ 作用域：只对我们自己的四张卡生效，绝不碰别的角色 / 别的模组的卡。</para>
+/// </summary>
+[HarmonyPatch(typeof(NCardLibraryGrid), "GetCardVisibility")]
+internal static class OrcaLibraryVisibilityPatch
+{
+    private static void Postfix(CardModel card, ref ModelVisibility __result)
+    {
+        try
+        {
+            if (card == null) return;
+            if (!OrcaCardLibraryInjector.IsForcedVisibleInLibrary(card)) return;
+
+            if (__result != ModelVisibility.Visible)
+            {
+                __result = ModelVisibility.Visible;
+            }
+        }
+        catch (Exception)
+        {
+            // ★ 出错静默：这只是百科显示，绝不影响游戏
+        }
+    }
+}
+
+/// <summary>
+///     ★★ **让"起始专属卡"在百科里不再显示为锁定**（用户 2026-10-04 实测反馈：
 ///     「龙族魔典与嗜血龙剑在百科都是被锁定状态」）。
 ///
 ///     <para><b>根因</b>（反编译 <c>NCardLibraryGrid</c> 逐行实据）：
@@ -236,9 +297,21 @@ internal static class OrcaLibraryUnlockPatch
                 return;
             }
 
-            // 起始专属卡：被排除出随机池 ⇒ 不在 GetUnlockedCards 里 ⇒ 需在此补回
-            unlocked.Add(ModelDb.Card<OrcaBloodSword>());
-            unlocked.Add(ModelDb.Card<OrcaDragonCodex>());
+            // 起始专属卡 / 不可获得卡：被排除出随机池 ⇒ 不在 GetUnlockedCards 里 ⇒ 需在此补回。
+            // ★ 2026-12-09：名单收敛到 OrcaCardLibraryInjector.IsForcedVisibleInLibrary（单一来源），
+            //   四张 = 嗜血龙剑 / 龙族魔典 / 知新 / 解。
+            //   ⚠️ 这条路是"猜内部账本"，已被证明在本版引擎上不够用（用户实测四张全锁）
+            //   ⇒ 真正生效的是 OrcaLibraryVisibilityPatch；这里保留只是让账本自洽。
+            foreach (var excluded in new CardModel[]
+                     {
+                         ModelDb.Card<OrcaBloodSword>(),
+                         ModelDb.Card<OrcaDragonCodex>(),
+                         ModelDb.Card<OrcaLearnNew>(),
+                         ModelDb.Card<OrcaUnseal>(),
+                     })
+            {
+                unlocked.Add(excluded);
+            }
         }
         catch (Exception ex)
         {

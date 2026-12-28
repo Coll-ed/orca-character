@@ -1,6 +1,6 @@
 [gd_resource type="AtlasTexture" load_steps=2 format=3 uid="uid://corcabloodnirvanapowerweddingspr"]
 
-[ext_resource type="Texture2D" uid="uid://corcabloodnirvanapowerwedding" path="res://images/powers/orca_blood_nirvana_power_wedding.png" id="1_orca"]
+[ext_resource type="Texture2D" uid="uid://emnjxnwppafw" path="res://images/powers/orca_blood_nirvana_power_wedding.png" id="1_orca"]
 
 [resource]
 atlas = ExtResource("1_orca")

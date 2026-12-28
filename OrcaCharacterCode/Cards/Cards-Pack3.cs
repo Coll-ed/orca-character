@@ -46,9 +46,6 @@ public sealed class OrcaThirstySword : OrcaCard
     /// <summary>1 费 · Attack · Common · AnyEnemy。</summary>
     public OrcaThirstySword() : base(1, (CardType)1, (CardRarity)2, (TargetType)2) { }
 
-    /// <summary>占位美术：卡图未画前先借用嗜血龙剑立绘（同为 1216×832）。卡图到位后删掉本行即可。</summary>
-    public override string PortraitPath => "res://images/packed/card_portraits/orca/blood_sword.png";  // hardcode-ok: 占位美术，卡图到位即删
-
     protected override IEnumerable<DynamicVar> CanonicalVars => new[] { new DamageVar(BaseDamage, (ValueProp)8) };
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)

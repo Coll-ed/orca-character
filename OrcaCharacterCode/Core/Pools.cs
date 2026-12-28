@@ -43,6 +43,19 @@ public sealed class OrcaCardPool : CardPoolModel
         ModelDb.Card<OrcaFrenzySlash>(),
         //   ★ 卡包3（权威 `卡牌包3.txt`）
         ModelDb.Card<OrcaThirstySword>(),      // 渴血猩剑 1费 攻击 白（存附加进魔剑）
+        ModelDb.Card<OrcaFeedMe>(),            // 馈我     1费 技能 蓝（失血转给敌人）
+        ModelDb.Card<OrcaLearnAsBlade>(),      // 学海为锋 1费 技能 金（打印记 + 封印）
+        ModelDb.Card<OrcaUnseal>(),            // 解       0费 技能 金（消耗印记 + 解封）
+        ModelDb.Card<OrcaRewriteCodex>(),      // 再撰典籍 3费 能力 先古
+        ModelDb.Card<OrcaPainToCrimson>(),     // 苦痛染绯 1费 技能 蓝（临时上限）
+        ModelDb.Card<OrcaStillRebirth>(),      // 再寂再生 2费 技能 蓝（剑附加→临时生命）
+        ModelDb.Card<OrcaWhetEdge>(),          // 侵砺龙锋 1费 技能 蓝（消耗攻击牌喂剑）
+        ModelDb.Card<OrcaBloodScaleArmor>(),   // 锻鳞血甲 1费 技能 金（失血触发回血）
+        ModelDb.Card<OrcaReviewPast>(),        // 温故     1费 技能 蓝（取回魔典牌）
+        ModelDb.Card<OrcaLearnNew>(),          // 知新     1费 技能 蓝（随机变化）★ 不入牌组
+        ModelDb.Card<OrcaScorchBreath>(),      // 灼息     1费 攻击 金（3 段焚烧）
+        ModelDb.Card<OrcaEmberChapter>(),      // 烬章灭   2费 攻击 蓝（消耗手牌换打击次数）
+        ModelDb.Card<OrcaEmberInscribe>(),     // 烬典落字 2费 能力 金（魔典被消耗则补牌）
         //   银龙系
         ModelDb.Card<OrcaBloodForge>(),
         ModelDb.Card<OrcaNirvanaGrasp>(),
@@ -140,14 +153,15 @@ public sealed class OrcaCardPool : CardPoolModel
         // 默认不启用（开关与"必须先补卡"的原因见 ExcludeSignatureCardsFromRandomPool 的长注释）
         if (!ExcludeSignatureCardsFromRandomPool) return list;
 
-        // ★ 排除清单（只留**起始专属卡**，它们不该出现在奖励/商店里）：
-        //   · OrcaBloodSword / OrcaDragonCodex —— 起始专属卡（用户口径：唯一卡牌）
+        // ★ 排除清单 —— **名单的单一来源**是 OrcaCardLibraryInjector.IsForcedVisibleInLibrary
+        //   （四张：嗜血龙剑 / 龙族魔典 / 知新 / 解），百科那边用的是同一个判据，
+        //   ⇒ "拿不到"与"在百科可见"两件事不可能再漂移。
+        //   ⚠️ 它们仍然**必须注册在上面的卡池里**：否则 ModelDb.Card<T>() 取不到实例，
+        //      学海为锋 / 温故 的 TransformIntoAfterPlay、古老牙齿的转换都会失败。
         //
         // ★ 2026-10-04 用户口径改：「BOSS 专属奖励卡牌还是没掉落，去掉专属奖励吧，回归肉鸽随机属性」
-        //   ⇒ 逆鳞(OrcaReverseScale) 与 睥睨(OrcaOverlook) **移出排除名单**，回到普通随机池，
-        //     与其它卡一样通过战斗奖励 / 商店获得。
-        //     它们原先的「BOSS 战胜利掉落」专属机制已随之移除（见 OrcaRelic / OrcaPack2Acquisition）。
-        int removed = list.RemoveAll(c => c is OrcaBloodSword or OrcaDragonCodex);
+        //   ⇒ 逆鳞(OrcaReverseScale) 与 睥睨(OrcaOverlook) **移出排除名单**，回到普通随机池。
+        int removed = list.RemoveAll(OrcaCardLibraryInjector.IsForcedVisibleInLibrary);
         OrcaLog.Info($"[Orca] 随机池过滤：排除起始专属/不可获得卡 {removed} 张 → 剩 {list.Count} 张"
                  + $"（类型分布 {string.Join("、", list.GroupBy(c => c.Type).Select(g => $"{g.Key}×{g.Count()}"))}）", 2);
         return list;
